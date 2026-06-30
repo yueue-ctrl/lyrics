@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lyrics Flow</title>
+  <style>
+    :root {
+      --phone-w: min(100vw, 472.5px);
+      --phone-h: min(100vh, 1024px);
+      --cycle: 7600ms;
+      --lyric-color: rgba(210, 218, 255, 0.74);
+      --lyric-played: rgba(210, 218, 255, 0.94);
+      --lyric-current: #D7DEFF;
+      --lyric-waiting: rgba(188, 201, 246, 0.36);
+      --lyric-row-h: clamp(76px, 12vw, 92px);
+      --focus-x: 50%;
+      --focus-y: 50%;
+      --glow-width: 138%;
+      --glow-height: 296px;
+      --glow-scale-x: 1;
+      --glow-scale-y: 1;
+      --glow-tilt: 0deg;
+      --glow-radius: 49% 51% 50% 50% / 51% 49% 51% 49%;
+      --glow-energy: 1;
+      --lyric-drive-x: 0%;
+      --lyric-drive-y: 0%;
+      --lyric-drive-rotate: 0deg;
+      --lyric-drive-energy: 0;
+      --orbit-width: 102%;
+      --orbit-height: 220px;
+      --orbit-scale-x: 1;
+      --orbit-scale-y: 1;
+      --orbit-tilt: 0deg;
+    }
+
+    * {
+      box-sizing: border-box;
+      cursor: none;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background: #000;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--lyric-color);
+      cursor: none;
+    }
+
+    .phone {
+      position: relative;
+      width: var(--phone-w);
+      height: var(--phone-h);
+      max-height: calc(var(--phone-w) * 2.1666667);
+      aspect-ratio: 1080 / 2337;
+      overflow: hidden;
+      border-radius: clamp(50px, 12vw, 78px);
+      background:
+        radial-gradient(circle at 51% 49%, rgba(72, 184, 232, 0.32), transparent 22%),
+        radial-gradient(circle at 42% 52%, rgba(66, 150, 214, 0.36), transparent 36%),
+        radial-gradient(circle at 78% 75%, rgba(31, 87, 168, 0.34), transparent 33%),
+        linear-gradient(145deg, #2e668c 0%, #2b6686 44%, #1e536b 100%);
+      background-size: 124% 124%, 136% 136%, 128% 128%, 100% 100%;
+      background-position: 48% 48%, 42% 54%, 78% 74%, 50% 50%;
+      isolation: isolate;
+      box-shadow: 0 28px 100px rgba(0, 0, 0, 0.46);
+      cursor: none;
+      animation: phoneBackdrop 11.5s linear infinite;
+    }
+
+    .ui-surface {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .lyric-stage {
+      position: absolute;
+      left: 7%;
+      right: 7%;
+      top: 50%;
+      height: 40%;
+      transform: translateY(-50%);
+      z-index: 4;
+      display: grid;
+      align-items: center;
+      justify-items: center;
+      overflow: visible;
+    }
+
+    .lyric-shell {
+      position: relative;
+      min-height: 360px;
+      display: grid;
+      align-items: center;
+      justify-items: center;
+      overflow: visible;
+      width: 100%;
+    }
+
+    .lyric-stack {
+      position: relative;
+      min-height: 360px;
+      display: grid;
+      align-items: center;
+      justify-items: center;
+      overflow: visible;
+      width: 100%;
+      gap: 12px;
+    }
+
+    .lyric-window {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: min(36vh, 370px);
+      overflow: hidden;
+      display: grid;
+      align-items: center;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 87%, transparent 100%);
+      mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 87%, transparent 100%);
+    }
+
+    .lyric-list {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      transform: translate3d(0, var(--center-y, 0px), 0);
+      will-change: transform;
+    }
+
+    .lyric-shell.is-scrolling .lyric-list {
+      transition: transform 680ms cubic-bezier(.2, .82, .17, 1);
+      transform: translate3d(0, calc(var(--center-y, 0px) - var(--scroll-y, 48px)), 0);
+    }
+
+    .lyric-line,
+    .lyric-item {
+      position: relative;
+      z-index: 1;
+      margin: 0;
+      max-width: 100%;
+      text-align: center;
+      letter-spacing: 0;
+      text-wrap: normal;
+      text-shadow: none;
+      transform: none;
+      transition:
+        opacity 520ms ease,
+        filter 520ms ease,
+        color 520ms ease,
+        transform 520ms ease;
+    }
+
+    .lyric-item {
+      width: 100%;
+      min-height: var(--lyric-row-h);
+      height: var(--lyric-row-h);
+      max-height: var(--lyric-row-h);
+      line-height: 1.12;
+      display: grid;
+      align-items: center;
+      font-size: clamp(21px, 4.45vw, 30px);
+      font-weight: 560;
+      color: rgba(202, 211, 255, 0.24);
+      filter: blur(1.5px);
+      opacity: 0.42;
+      overflow: visible;
+      white-space: normal;
+      padding: 0 3%;
+    }
+
+    .lyric-line-content {
+      display: block;
+      width: 100%;
+      line-height: inherit;
+      text-align: center;
+      transform-origin: center center;
+      transition: transform 420ms cubic-bezier(.22, .7, .2, 1);
+      max-height: calc(1.12em * 2);
+      overflow: hidden;
+    }
+
+    .lyric-item.near {
+      color: rgba(205, 216, 255, 0.42);
+      filter: blur(0.9px);
+      opacity: 0.7;
+    }
+
+    .lyric-item.mid {
+      color: rgba(201, 212, 255, 0.3);
+      filter: blur(1.2px);
+      opacity: 0.54;
+    }
+
+    .lyric-item.far {
+      opacity: 0.28;
+      filter: blur(2px);
+    }
+
+    .lyric-text,
+    .lyric-item.active {
+      line-height: 1.12;
+      font-size: clamp(21px, 4.45vw, 30px);
+      font-weight: 560;
+      color: var(--lyric-color);
+      filter: none;
+      opacity: 1;
+      display: grid;
+      align-items: center;
+      height: var(--lyric-row-h);
+      min-height: var(--lyric-row-h);
+      max-height: var(--lyric-row-h);
+      white-space: normal;
+    }
+
+    .lyric-item.active .lyric-line-content {
+      transform: scale(1.018);
+    }
+
+    .lyric-text.is-long,
+    .lyric-item.active.is-long {
+      line-height: 1.12;
+    }
+
+    .lyric-item.is-long:not(.active) {
+      line-height: 1.12;
+    }
+
+    .lyric-item.is-empty {
+      visibility: hidden;
+      opacity: 0;
+    }
+
+    .context-line {
+      width: 100%;
+      min-height: 1.2em;
+      line-height: 1.18;
+      font-size: clamp(17px, 3.7vw, 25px);
+      font-weight: 560;
+      color: rgba(202, 211, 255, 0.38);
+      filter: blur(0.8px);
+      opacity: 0.74;
+      transition: opacity 520ms ease, filter 520ms ease;
+    }
+
+    .context-line.is-long {
+      font-size: clamp(15px, 3.3vw, 22px);
+    }
+
+    .lyric-char {
+      display: inline-block;
+      color: var(--lyric-waiting);
+      filter: blur(0.8px);
+      opacity: 0.86;
+      transform: translate3d(0, 0, 0) scale(0.985);
+      text-shadow: none;
+      will-change: color, filter, opacity, transform;
+    }
+
+    .lyric-char.raw-char {
+      color: inherit;
+      filter: none;
+      opacity: 1;
+      transform: none;
+      text-shadow: none;
+      will-change: auto;
+      animation: none;
+    }
+
+    .lyric-token {
+      display: inline-block;
+      white-space: nowrap;
+      line-height: 1.12;
+      vertical-align: baseline;
+    }
+
+    .lyric-space {
+      display: none;
+    }
+
+    .lyric-shell.words-playing .lyric-item.active .lyric-char {
+      animation: charPlayback 780ms cubic-bezier(.24, .72, .18, 1) both;
+      animation-delay: var(--char-delay, 0ms);
+    }
+
+    .flow-glow {
+      position: absolute;
+      z-index: 2;
+      left: 50%;
+      top: 50%;
+      width: var(--glow-width);
+      height: var(--glow-height);
+      transform: translate(-50%, -50%);
+      border-radius: var(--glow-radius);
+      background:
+        radial-gradient(circle at 49% 51%, rgba(22, 72, 214, 0.42), transparent 28%),
+        radial-gradient(circle at 56% 46%, rgba(93, 183, 255, 0.38), transparent 24%),
+        radial-gradient(circle at 50% 54%, rgba(191, 205, 255, 0.32), transparent 22%),
+        radial-gradient(circle at 53% 51%, rgba(72, 217, 244, 0.24), transparent 30%);
+      filter: blur(34px) saturate(1.4);
+      mix-blend-mode: screen;
+      opacity: 1;
+      pointer-events: none;
+      background-size: 160% 160%;
+      background-position: 47% 50%, 58% 45%, 50% 56%, 54% 51%;
+      animation: flowMorph 5.4s linear infinite;
+      will-change: transform, border-radius, filter, opacity, background-size, background-position;
+    }
+
+    .flow-glow::before,
+    .flow-glow::after {
+      content: "";
+      position: absolute;
+      inset: -12%;
+      border-radius: inherit;
+      pointer-events: none;
+      mix-blend-mode: screen;
+    }
+
+    .flow-glow::before {
+      background:
+        radial-gradient(circle at 40% 49%, rgba(34, 84, 240, 0.54), transparent 24%),
+        radial-gradient(circle at 61% 52%, rgba(119, 205, 255, 0.32), transparent 28%);
+      filter: blur(22px) saturate(1.3);
+      animation: flowDriftA 5.8s linear infinite;
+    }
+
+    .flow-glow::after {
+      background:
+        radial-gradient(circle at 58% 41%, rgba(43, 111, 255, 0.44), transparent 22%),
+        radial-gradient(circle at 47% 61%, rgba(195, 207, 255, 0.24), transparent 28%);
+      filter: blur(28px) saturate(1.28);
+      animation: flowDriftB 6.6s linear infinite;
+    }
+
+    .blue-orbit {
+      position: absolute;
+      z-index: 3;
+      left: 50%;
+      top: 50%;
+      width: var(--orbit-width);
+      height: var(--orbit-height);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      mix-blend-mode: screen;
+      filter: blur(24px) saturate(1.9);
+      opacity: 1;
+      animation: blueOrbit 5.2s linear infinite;
+      will-change: transform, opacity, filter;
+    }
+
+    .blue-orbit::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 58%;
+      height: 76%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background:
+        radial-gradient(ellipse at 50% 50%, rgba(22, 74, 238, 0.78), transparent 34%),
+        radial-gradient(ellipse at 56% 45%, rgba(69, 151, 255, 0.42), transparent 46%);
+    }
+
+    .lyric-shell.is-playing {
+      animation: lineStill var(--cycle) linear;
+    }
+
+    .lyric-shell.is-scrolling .lyric-item.active {
+      animation: lyricDriftOut 960ms cubic-bezier(.2, .82, .17, 1) both;
+    }
+
+    .lyric-shell.is-scrolling .lyric-item.near.above .lyric-line-content {
+      transform: translate3d(0, -4px, 0);
+    }
+
+    .lyric-shell.is-scrolling .lyric-item.near.below .lyric-line-content {
+      transform: translate3d(0, 4px, 0);
+    }
+
+    .lyric-shell.is-scrolling .lyric-item.mid.above .lyric-line-content {
+      transform: translate3d(0, -2px, 0);
+    }
+
+    .lyric-shell.is-scrolling .lyric-item.mid.below .lyric-line-content {
+      transform: translate3d(0, 2px, 0);
+    }
+
+    .lyric-shell.is-playing .flow-glow {
+      animation:
+        flowMorph 5.4s linear infinite,
+        flowPulse 820ms cubic-bezier(.24, .74, .18, 1);
+    }
+
+    .lyric-shell.is-playing .blue-orbit {
+      animation:
+        blueOrbit 5.2s linear infinite,
+        blueOrbitPulse 820ms cubic-bezier(.24, .74, .18, 1);
+    }
+
+    @keyframes phoneBackdrop {
+      0% {
+        background-position: 45% 49%, 40% 55%, 78% 75%, 50% 50%;
+      }
+      26% {
+        background-position: 53% 44%, 48% 48%, 72% 69%, 50% 50%;
+      }
+      58% {
+        background-position: 58% 53%, 38% 58%, 80% 82%, 50% 50%;
+      }
+      100% {
+        background-position: 45% 49%, 40% 55%, 78% 75%, 50% 50%;
+      }
+    }
+
+    @keyframes backgroundDrift {
+      0% { transform: translate3d(-9%, -6%, 0) scale(0.94) rotate(-7deg); opacity: 0.72; }
+      30% { transform: translate3d(4%, -10%, 0) scale(1.08) rotate(0deg); opacity: 0.94; }
+      62% { transform: translate3d(12%, 5%, 0) scale(1.18) rotate(7deg); opacity: 1; }
+      100% { transform: translate3d(-9%, -6%, 0) scale(0.94) rotate(-7deg); opacity: 0.72; }
+    }
+
+    @keyframes centerBreath {
+      0%, 100% { transform: translate3d(-10%, 2%, 0) scale(0.86); opacity: 0.5; }
+      35% { transform: translate3d(6%, -6%, 0) scale(1.12); opacity: 0.92; }
+      68% { transform: translate3d(11%, 4%, 0) scale(1.24); opacity: 1; }
+    }
+
+    @keyframes lineStill {
+      0%, 100% { opacity: 1; filter: none; transform: none; }
+    }
+
+    @keyframes lineFadeOut {
+      0% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 0;
+      }
+    }
+
+    @keyframes lyricDriftOut {
+      0% {
+        opacity: 1;
+        filter: blur(0);
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+      42% {
+        opacity: 0.98;
+        filter: blur(0.15px);
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+      100% {
+        opacity: 0.94;
+        filter: blur(0.35px);
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+    }
+
+
+    @keyframes charPlayback {
+      0% {
+        color: var(--lyric-waiting);
+        filter: blur(0.8px);
+        opacity: 0.84;
+        transform: translate3d(0, 0, 0) scale(0.985);
+      }
+      24% {
+        color: var(--lyric-current);
+        filter: blur(0);
+        opacity: 1;
+        transform: translate3d(0, -1px, 0) scale(1.02);
+        text-shadow: 0 0 18px rgba(198, 224, 255, 0.32), 0 0 30px rgba(84, 191, 255, 0.28);
+      }
+      58% {
+        color: rgba(234, 241, 255, 0.98);
+        filter: blur(0);
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1.01);
+        text-shadow: 0 0 12px rgba(163, 216, 255, 0.2);
+      }
+      100% {
+        color: var(--lyric-played);
+        filter: blur(0);
+        opacity: 0.96;
+        transform: translate3d(0, 0, 0);
+        text-shadow: none;
+      }
+    }
+
+    @keyframes flowMorph {
+      0% {
+        transform: translate(calc(-57% + var(--lyric-drive-x) * -0.18), calc(-54% + var(--lyric-drive-y) * -0.3)) scale(calc((0.94 + var(--lyric-drive-energy) * 0.05) * var(--glow-scale-x)), calc((0.94 - var(--lyric-drive-energy) * 0.04) * var(--glow-scale-y))) rotate(calc(-8deg + var(--glow-tilt) + var(--lyric-drive-rotate) * -0.24));
+        border-radius: var(--glow-radius);
+        filter: blur(calc(34px + var(--glow-energy) * 3px - var(--lyric-drive-energy) * 2px)) saturate(calc(1.24 + var(--glow-energy) * 0.12 + var(--lyric-drive-energy) * 0.18));
+        opacity: calc(0.9 + var(--lyric-drive-energy) * 0.06);
+        background-position: calc(45% + var(--lyric-drive-x) * 0.22) calc(52% + var(--lyric-drive-y) * 0.18), calc(59% + var(--lyric-drive-x) * 0.12) calc(43% + var(--lyric-drive-y) * -0.2), calc(49% + var(--lyric-drive-x) * 0.28) calc(57% + var(--lyric-drive-y) * 0.12), calc(54% + var(--lyric-drive-x) * -0.1) calc(50% + var(--lyric-drive-y) * 0.24);
+      }
+      22% {
+        transform: translate(calc(-46% + var(--lyric-drive-x) * 0.12), calc(-58% + var(--lyric-drive-y) * -0.34)) scale(calc((1.06 + var(--lyric-drive-energy) * 0.08) * var(--glow-scale-x)), calc((1 - var(--lyric-drive-energy) * 0.05) * var(--glow-scale-y))) rotate(calc(-3deg + var(--glow-tilt) + var(--lyric-drive-rotate) * 0.2));
+        border-radius: 47% 53% 48% 52% / 55% 45% 53% 47%;
+        filter: blur(calc(29px + var(--glow-energy) * 3px - var(--lyric-drive-energy) * 2px)) saturate(calc(1.34 + var(--glow-energy) * 0.18 + var(--lyric-drive-energy) * 0.22));
+        opacity: calc(0.98 + var(--lyric-drive-energy) * 0.05);
+        background-position: calc(48% + var(--lyric-drive-x) * 0.26) calc(46% + var(--lyric-drive-y) * -0.16), calc(57% + var(--lyric-drive-x) * 0.14) calc(47% + var(--lyric-drive-y) * 0.2), calc(53% + var(--lyric-drive-x) * 0.3) calc(55% + var(--lyric-drive-y) * 0.16), calc(50% + var(--lyric-drive-x) * -0.12) calc(56% + var(--lyric-drive-y) * 0.22);
+      }
+      47% {
+        transform: translate(calc(-40% + var(--lyric-drive-x) * 0.36), calc(-45% + var(--lyric-drive-y) * 0.12)) scale(calc((1.18 + var(--lyric-drive-energy) * 0.1) * var(--glow-scale-x)), calc((1.03 - var(--lyric-drive-energy) * 0.06) * var(--glow-scale-y))) rotate(calc(7deg + var(--glow-tilt) + var(--lyric-drive-rotate) * 0.34));
+        border-radius: 45% 55% 46% 54% / 58% 42% 51% 49%;
+        filter: blur(calc(23px + var(--glow-energy) * 4px - var(--lyric-drive-energy) * 3px)) saturate(calc(1.42 + var(--glow-energy) * 0.22 + var(--lyric-drive-energy) * 0.28));
+        opacity: calc(1 + var(--lyric-drive-energy) * 0.04);
+        background-position: calc(53% + var(--lyric-drive-x) * 0.34) calc(48% + var(--lyric-drive-y) * -0.08), calc(54% + var(--lyric-drive-x) * 0.2) calc(52% + var(--lyric-drive-y) * 0.28), calc(56% + var(--lyric-drive-x) * 0.38) calc(49% + var(--lyric-drive-y) * 0.14), calc(47% + var(--lyric-drive-x) * -0.18) calc(54% + var(--lyric-drive-y) * 0.3);
+      }
+      71% {
+        transform: translate(calc(-55% + var(--lyric-drive-x) * 0.06), calc(-43% + var(--lyric-drive-y) * 0.34)) scale(calc((1.08 + var(--lyric-drive-energy) * 0.06) * var(--glow-scale-x)), calc((0.98 - var(--lyric-drive-energy) * 0.04) * var(--glow-scale-y))) rotate(calc(4deg + var(--glow-tilt) + var(--lyric-drive-rotate) * 0.18));
+        border-radius: 50% 50% 45% 55% / 50% 50% 55% 45%;
+        filter: blur(calc(27px + var(--glow-energy) * 3px - var(--lyric-drive-energy) * 2px)) saturate(calc(1.32 + var(--glow-energy) * 0.18 + var(--lyric-drive-energy) * 0.2));
+        opacity: calc(0.96 + var(--lyric-drive-energy) * 0.05);
+        background-position: calc(50% + var(--lyric-drive-x) * 0.18) calc(55% + var(--lyric-drive-y) * 0.26), calc(59% + var(--lyric-drive-x) * 0.08) calc(49% + var(--lyric-drive-y) * -0.12), calc(49% + var(--lyric-drive-x) * 0.24) calc(47% + var(--lyric-drive-y) * 0.08), calc(55% + var(--lyric-drive-x) * -0.06) calc(57% + var(--lyric-drive-y) * 0.2);
+      }
+      100% {
+        transform: translate(calc(-57% + var(--lyric-drive-x) * -0.18), calc(-54% + var(--lyric-drive-y) * -0.3)) scale(calc((0.94 + var(--lyric-drive-energy) * 0.05) * var(--glow-scale-x)), calc((0.94 - var(--lyric-drive-energy) * 0.04) * var(--glow-scale-y))) rotate(calc(-8deg + var(--glow-tilt) + var(--lyric-drive-rotate) * -0.24));
+        border-radius: var(--glow-radius);
+        filter: blur(calc(34px + var(--glow-energy) * 3px - var(--lyric-drive-energy) * 2px)) saturate(calc(1.24 + var(--glow-energy) * 0.12 + var(--lyric-drive-energy) * 0.18));
+        opacity: calc(0.9 + var(--lyric-drive-energy) * 0.06);
+        background-position: calc(45% + var(--lyric-drive-x) * 0.22) calc(52% + var(--lyric-drive-y) * 0.18), calc(59% + var(--lyric-drive-x) * 0.12) calc(43% + var(--lyric-drive-y) * -0.2), calc(49% + var(--lyric-drive-x) * 0.28) calc(57% + var(--lyric-drive-y) * 0.12), calc(54% + var(--lyric-drive-x) * -0.1) calc(50% + var(--lyric-drive-y) * 0.24);
+      }
+    }
+
+    @keyframes flowDriftA {
+      0% {
+        transform: translate3d(-14%, 8%, 0) scale(calc(0.88 * var(--glow-scale-x)), calc(0.9 * var(--glow-scale-y))) rotate(calc(-8deg + var(--glow-tilt)));
+        opacity: 0.7;
+      }
+      31% {
+        transform: translate3d(8%, -6%, 0) scale(calc(1.04 * var(--glow-scale-x)), calc(0.98 * var(--glow-scale-y))) rotate(calc(1deg + var(--glow-tilt)));
+        opacity: 0.94;
+      }
+      64% {
+        transform: translate3d(14%, -9%, 0) scale(calc(1.14 * var(--glow-scale-x)), calc(1.02 * var(--glow-scale-y))) rotate(calc(10deg + var(--glow-tilt)));
+        opacity: 1;
+      }
+      100% {
+        transform: translate3d(-14%, 8%, 0) scale(calc(0.88 * var(--glow-scale-x)), calc(0.9 * var(--glow-scale-y))) rotate(calc(-8deg + var(--glow-tilt)));
+        opacity: 0.7;
+      }
+    }
+
+    @keyframes flowDriftB {
+      0% {
+        transform: translate3d(14%, -7%, 0) scale(calc(1.1 * var(--glow-scale-x)), calc(1.02 * var(--glow-scale-y))) rotate(calc(8deg + var(--glow-tilt)));
+        opacity: 0.66;
+      }
+      36% {
+        transform: translate3d(-2%, 6%, 0) scale(calc(1.03 * var(--glow-scale-x)), calc(0.98 * var(--glow-scale-y))) rotate(calc(4deg + var(--glow-tilt)));
+        opacity: 0.9;
+      }
+      69% {
+        transform: translate3d(-13%, 10%, 0) scale(calc(0.92 * var(--glow-scale-x)), calc(0.94 * var(--glow-scale-y))) rotate(calc(-10deg + var(--glow-tilt)));
+        opacity: 1;
+      }
+      100% {
+        transform: translate3d(14%, -7%, 0) scale(calc(1.1 * var(--glow-scale-x)), calc(1.02 * var(--glow-scale-y))) rotate(calc(8deg + var(--glow-tilt)));
+        opacity: 0.66;
+      }
+    }
+
+    @keyframes flowPulse {
+      0%, 100% {
+        opacity: 0.96;
+        background-size: 175% 175%;
+      }
+      34% {
+        opacity: 1;
+        background-size: 186% 180%;
+      }
+      58% {
+        opacity: 1;
+        background-size: 194% 188%;
+      }
+      78% {
+        opacity: 0.98;
+        background-size: 182% 178%;
+      }
+    }
+
+    @keyframes blueOrbit {
+      0% {
+        transform: translate(calc(-86% + var(--lyric-drive-x) * -0.42), calc(-51% + var(--lyric-drive-y) * -0.28)) scale(calc((0.86 + var(--lyric-drive-energy) * 0.04) * var(--orbit-scale-x)), calc((0.72 - var(--lyric-drive-energy) * 0.06) * var(--orbit-scale-y))) rotate(calc(-28deg + var(--orbit-tilt) + var(--lyric-drive-rotate) * -0.38));
+        opacity: calc(0.74 + var(--lyric-drive-energy) * 0.08);
+      }
+      24% {
+        transform: translate(calc(-50% + var(--lyric-drive-x) * 0.1), calc(-72% + var(--lyric-drive-y) * -0.44)) scale(calc((1.14 + var(--lyric-drive-energy) * 0.08) * var(--orbit-scale-x)), calc((0.9 - var(--lyric-drive-energy) * 0.05) * var(--orbit-scale-y))) rotate(calc(-10deg + var(--orbit-tilt) + var(--lyric-drive-rotate) * 0.18));
+        opacity: calc(0.9 + var(--lyric-drive-energy) * 0.08);
+      }
+      49% {
+        transform: translate(calc(-10% + var(--lyric-drive-x) * 0.5), calc(-42% + var(--lyric-drive-y) * 0.06)) scale(calc((1.5 + var(--lyric-drive-energy) * 0.12) * var(--orbit-scale-x)), calc((1.1 - var(--lyric-drive-energy) * 0.04) * var(--orbit-scale-y))) rotate(calc(34deg + var(--orbit-tilt) + var(--lyric-drive-rotate) * 0.44));
+        opacity: calc(0.98 + var(--lyric-drive-energy) * 0.06);
+      }
+      76% {
+        transform: translate(calc(-66% + var(--lyric-drive-x) * -0.18), calc(-13% + var(--lyric-drive-y) * 0.4)) scale(calc((1.18 + var(--lyric-drive-energy) * 0.08) * var(--orbit-scale-x)), calc((1.26 - var(--lyric-drive-energy) * 0.05) * var(--orbit-scale-y))) rotate(calc(18deg + var(--orbit-tilt) + var(--lyric-drive-rotate) * 0.26));
+        opacity: calc(0.96 + var(--lyric-drive-energy) * 0.06);
+      }
+      100% {
+        transform: translate(calc(-86% + var(--lyric-drive-x) * -0.42), calc(-51% + var(--lyric-drive-y) * -0.28)) scale(calc((0.86 + var(--lyric-drive-energy) * 0.04) * var(--orbit-scale-x)), calc((0.72 - var(--lyric-drive-energy) * 0.06) * var(--orbit-scale-y))) rotate(calc(-28deg + var(--orbit-tilt) + var(--lyric-drive-rotate) * -0.38));
+        opacity: calc(0.74 + var(--lyric-drive-energy) * 0.08);
+      }
+    }
+
+    @keyframes blueOrbitPulse {
+      0%, 100% {
+        filter: blur(22px) saturate(1.55);
+      }
+      48%, 70% {
+        filter: blur(18px) saturate(1.85);
+        opacity: 1;
+      }
+    }
+
+    @media (max-width: 430px) {
+      :root {
+        --phone-w: 100vw;
+        --phone-h: 100vh;
+      }
+
+      .phone {
+        border-radius: 0;
+      }
+
+      .lyric-stage {
+        left: 7%;
+        right: 7%;
+        top: 50%;
+        height: 42%;
+      }
+
+      .lyric-window {
+        height: min(40vh, 390px);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="phone" aria-label="滚动歌词页">
+    <img class="ui-surface" src="lyrics-ui-surface.png" alt="" aria-hidden="true">
+    <section class="lyric-stage" aria-live="polite">
+      <div class="lyric-shell">
+        <div class="lyric-stack">
+          <div class="lyric-window">
+            <div class="lyric-list" id="lyricList"></div>
+          </div>
+          <div class="flow-glow" aria-hidden="true"></div>
+          <div class="blue-orbit" aria-hidden="true"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const lyrics = [
+      "This night is cold in the kingdom",
+      "I can feel you fade away",
+      "From the kitchen to the bathroom sink and",
+      "Your steps keep me awake",
+      "Don't cut me down, throw me out, leave me here to waste",
+      "I once was a man with dignity and grace",
+      "Now I'm slipping through the cracks of your cold embrace",
+      "So please, please",
+      "Could you find a way to let me down slowly?",
+      "A little sympathy, I hope you can show me",
+      "If you wanna go, then I'll be so lonely",
+      "If you're leaving, baby, let me down slowly",
+      "Let me down, down",
+      "Let me down, down",
+      "Let me down, let me down",
+      "Down, let me down, down",
+      "Let me down",
+      "If you wanna go, then I'll be so lonely",
+      "If you're leaving, baby, let me down slowly",
+      "Cold skin, drag my feet on the tile",
+      "As I'm walking down the corridor",
+      "And I know we haven't talked in a while",
+      "So I'm looking for an open door"
+    ];
+
+    const lyricList = document.querySelector("#lyricList");
+    const lyricWindow = document.querySelector(".lyric-window");
+    const shell = document.querySelector(".lyric-shell");
+    const focusPoints = [
+      ["50%", "50%"],
+      ["47%", "49%"],
+      ["53%", "52%"],
+      ["45%", "53%"],
+      ["55%", "48%"],
+      ["49%", "55%"],
+      ["52%", "46%"]
+    ];
+    let track = Array.from({ length: 8 }, () => lyrics).flat();
+    let index = 0;
+    let pendingChange = null;
+    let pendingTransition = null;
+    let pendingReveal = null;
+    let pendingGlowDrive = 0;
+    const revealLeadMs = 120;
+    const revealSpanMs = 1500;
+    const holdAfterRevealMs = 1120;
+    const scrollMs = 960;
+    const nextRevealGapMs = 0;
+    const visibleOffsets = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+
+    function ensureTrackAhead() {
+      if (track.length - index < lyrics.length * 3) {
+        track = track.concat(lyrics, lyrics, lyrics, lyrics);
+      }
+    }
+
+    function lineAt(offset) {
+      ensureTrackAhead();
+      const nextIndex = index + offset;
+      return nextIndex < 0 ? "" : track[nextIndex] || "";
+    }
+
+    function applyLengthClass(element, text) {
+      element.classList.toggle("is-long", text.length > 42);
+    }
+
+    function buildLine(element, text, animated = false) {
+      element.replaceChildren();
+      const content = document.createElement("span");
+      content.className = "lyric-line-content";
+      const words = text.trim().split(/\s+/).filter(Boolean);
+      const visibleChars = Array.from(text).filter((char) => char.trim() !== "");
+      const step = visibleChars.length > 1 ? revealSpanMs / (visibleChars.length - 1) : 0;
+      let charIndex = 0;
+
+      words.forEach((word, wordPosition) => {
+        const token = document.createElement("span");
+        token.className = "lyric-token";
+        token.style.marginRight = wordPosition === words.length - 1 ? "0" : "0.28em";
+
+        Array.from(word).forEach((char) => {
+          const span = document.createElement("span");
+          span.className = animated ? "lyric-char" : "lyric-char raw-char";
+          span.textContent = char;
+          if (animated) {
+            span.style.setProperty("--char-delay", `${revealLeadMs + step * charIndex}ms`);
+          }
+          token.append(span);
+          charIndex += 1;
+        });
+
+        content.append(token);
+      });
+
+      element.append(content);
+    }
+
+    function renderLyricItem(offset) {
+      const text = lineAt(offset);
+      const item = document.createElement("p");
+      item.className = "lyric-item";
+      item.dataset.offset = String(offset);
+      if (offset < 0) {
+        item.classList.add("above");
+      } else if (offset > 0) {
+        item.classList.add("below");
+      }
+      applyLengthClass(item, text);
+
+      if (!text) {
+        item.classList.add("is-empty");
+        item.textContent = ".";
+        return item;
+      }
+
+      if (offset === 0) {
+        item.classList.add("active", "lyric-text");
+        buildLine(item, text, true);
+      } else {
+        const distance = Math.abs(offset);
+        item.classList.add(distance === 1 ? "near" : distance === 2 ? "mid" : "far");
+        buildLine(item, text, false);
+      }
+
+      return item;
+    }
+
+    function renderWindow() {
+      lyricList.replaceChildren(...visibleOffsets.map(renderLyricItem));
+      measureScrollDistance();
+    }
+
+    function measureScrollDistance() {
+      shell.classList.remove("is-scrolling");
+      shell.style.setProperty("--center-y", "0px");
+      lyricList.style.transition = "";
+      lyricList.style.transform = "";
+      lyricList.offsetHeight;
+      const active = lyricList.querySelector(".active");
+      const next = active?.nextElementSibling;
+      if (!active || !next) {
+        shell.style.setProperty("--scroll-y", "48px");
+        shell.style.setProperty("--center-y", "0px");
+        return;
+      }
+
+      const windowRect = lyricWindow.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
+      const nextRect = next.getBoundingClientRect();
+      const windowCenter = windowRect.top + windowRect.height / 2;
+      const activeCenter = activeRect.top + activeRect.height / 2;
+      const nextCenter = nextRect.top + nextRect.height / 2;
+      const centerOffset = windowCenter - activeCenter;
+      const distance = Math.max(34, next.offsetTop - active.offsetTop || nextCenter - activeCenter);
+      shell.style.setProperty("--center-y", `${centerOffset}px`);
+      shell.style.setProperty("--scroll-y", `${distance}px`);
+    }
+
+    function getRevealDuration(text) {
+      const chars = Array.from(text).filter((char) => char.trim() !== "");
+      const step = chars.length > 1 ? revealSpanMs / (chars.length - 1) : 0;
+      const longLineExtra = Math.min(Math.max(chars.length - 30, 0) * 18, 360);
+      return revealLeadMs + step * Math.max(chars.length - 1, 0) + 520 + longLineExtra;
+    }
+
+    function clearTimers() {
+      clearTimeout(pendingChange);
+      clearTimeout(pendingTransition);
+      clearTimeout(pendingReveal);
+      cancelAnimationFrame(pendingGlowDrive);
+    }
+
+    function restartAnimation() {
+      shell.classList.remove("is-playing");
+      shell.classList.remove("is-scrolling");
+      shell.classList.remove("words-playing");
+      lyricList.offsetHeight;
+      shell.classList.add("words-playing");
+    }
+
+    function startWordsAnimation() {
+      shell.classList.remove("words-playing");
+      lyricList.offsetHeight;
+      shell.classList.add("words-playing");
+    }
+
+    function setFocusPoint() {
+      const point = focusPoints[index % focusPoints.length];
+      shell.style.setProperty("--focus-x", point[0]);
+      shell.style.setProperty("--focus-y", point[1]);
+    }
+
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+
+    function getActiveGlowMetrics() {
+      const activeContent = lyricList.querySelector(".active .lyric-line-content");
+      const phoneRect = document.querySelector(".phone").getBoundingClientRect();
+      if (!activeContent) {
+        return {
+          lineWidthRatio: 0.46,
+          charCount: 18,
+          lineCount: 1
+        };
+      }
+
+      const contentRect = activeContent.getBoundingClientRect();
+      const rawText = activeContent.textContent?.trim() || "";
+      return {
+        lineWidthRatio: clamp(contentRect.width / phoneRect.width, 0.24, 0.86),
+        charCount: Array.from(rawText).filter((char) => char.trim() !== "").length || 1,
+        lineCount: Math.max(1, Math.round(contentRect.height / (parseFloat(getComputedStyle(activeContent).fontSize) * 1.12)))
+      };
+    }
+
+    function updateGlowProfile() {
+      const { lineWidthRatio, charCount, lineCount } = getActiveGlowMetrics();
+      const lengthBias = clamp((charCount - 16) / 28, 0, 1);
+      const widthBoost = clamp((lineWidthRatio - 0.42) / 0.34, 0, 1);
+      const squash = clamp(0.88 + widthBoost * 0.2 + lengthBias * 0.1, 0.88, 1.18);
+      const lift = clamp(1.04 - widthBoost * 0.12 - lengthBias * 0.08, 0.82, 1.04);
+      const energy = clamp(0.94 + widthBoost * 0.18 + lengthBias * 0.16 + (lineCount - 1) * 0.05, 0.94, 1.28);
+      const glowWidth = clamp(128 + lineWidthRatio * 34 + widthBoost * 10, 128, 156);
+      const glowHeight = clamp(312 - widthBoost * 42 - lengthBias * 24, 236, 312);
+      const orbitWidth = clamp(96 + lineWidthRatio * 12 + widthBoost * 6, 96, 114);
+      const orbitHeight = clamp(232 - widthBoost * 30 - lengthBias * 18, 176, 232);
+      const tilt = `${(-6 + widthBoost * 8 + lengthBias * 4).toFixed(2)}deg`;
+      shell.style.setProperty("--glow-width", `${glowWidth.toFixed(2)}%`);
+      shell.style.setProperty("--glow-height", `${glowHeight.toFixed(2)}px`);
+      shell.style.setProperty("--glow-scale-x", squash.toFixed(3));
+      shell.style.setProperty("--glow-scale-y", lift.toFixed(3));
+      shell.style.setProperty("--glow-tilt", tilt);
+      shell.style.setProperty(
+        "--glow-radius",
+        `${(47 - widthBoost * 3).toFixed(1)}% ${(53 + widthBoost * 3).toFixed(1)}% ${(44 + lengthBias * 5).toFixed(1)}% ${(56 - lengthBias * 5).toFixed(1)}% / ${(50 - widthBoost * 4).toFixed(1)}% ${(50 + widthBoost * 4).toFixed(1)}% ${(56 - lengthBias * 4).toFixed(1)}% ${(44 + lengthBias * 4).toFixed(1)}%`
+      );
+      shell.style.setProperty("--glow-energy", energy.toFixed(3));
+      shell.style.setProperty("--orbit-width", `${orbitWidth.toFixed(2)}%`);
+      shell.style.setProperty("--orbit-height", `${orbitHeight.toFixed(2)}px`);
+      shell.style.setProperty("--orbit-scale-x", clamp(0.96 + widthBoost * 0.16 + lengthBias * 0.08, 0.96, 1.18).toFixed(3));
+      shell.style.setProperty("--orbit-scale-y", clamp(1.02 - widthBoost * 0.12, 0.84, 1.02).toFixed(3));
+      shell.style.setProperty("--orbit-tilt", `${(-10 + widthBoost * 12).toFixed(2)}deg`);
+    }
+
+    function resetGlowDrive() {
+      shell.style.setProperty("--lyric-drive-x", "0%");
+      shell.style.setProperty("--lyric-drive-y", "0%");
+      shell.style.setProperty("--lyric-drive-rotate", "0deg");
+      shell.style.setProperty("--lyric-drive-energy", "0");
+    }
+
+    function startGlowDrive(text) {
+      cancelAnimationFrame(pendingGlowDrive);
+      const chars = Array.from(text).filter((char) => char.trim() !== "");
+      const duration = revealLeadMs + (chars.length > 1 ? revealSpanMs : 0) + 220;
+      const { lineWidthRatio, charCount } = getActiveGlowMetrics();
+      const widthBias = clamp((lineWidthRatio - 0.38) / 0.38, 0, 1);
+      const lengthBias = clamp((charCount - 14) / 30, 0, 1);
+      const driveSpanX = 3.2 + widthBias * 3.4 + lengthBias * 1.6;
+      const driveSpanY = 1 + lengthBias * 1.2;
+      const driveRotate = 6 + widthBias * 8;
+      let startTime = 0;
+
+      function tick(timestamp) {
+        if (!startTime) {
+          startTime = timestamp;
+        }
+
+        const elapsed = timestamp - startTime;
+        const raw = clamp((elapsed - revealLeadMs) / Math.max(duration - revealLeadMs, 1), 0, 1);
+        const eased = 1 - Math.pow(1 - raw, 2.35);
+        const wave = Math.sin(eased * Math.PI * 1.36);
+        const energy = clamp(Math.sin(eased * Math.PI) * 1.12 + wave * 0.16, 0, 1.28);
+        const x = `${(-1.1 + eased * driveSpanX + wave * 0.4).toFixed(3)}%`;
+        const y = `${(-0.4 + wave * driveSpanY).toFixed(3)}%`;
+        const rotate = `${(-driveRotate * 0.34 + eased * driveRotate + wave * 1.8).toFixed(3)}deg`;
+        shell.style.setProperty("--lyric-drive-x", x);
+        shell.style.setProperty("--lyric-drive-y", y);
+        shell.style.setProperty("--lyric-drive-rotate", rotate);
+        shell.style.setProperty("--lyric-drive-energy", energy.toFixed(3));
+
+        if (raw < 1) {
+          pendingGlowDrive = requestAnimationFrame(tick);
+        } else {
+          resetGlowDrive();
+        }
+      }
+
+      resetGlowDrive();
+      pendingGlowDrive = requestAnimationFrame(tick);
+    }
+
+    function startVeilTransition() {
+      clearTimeout(pendingChange);
+      setFocusPoint();
+      measureScrollDistance();
+      const scrollDistance = shell.style.getPropertyValue("--scroll-y") || "76px";
+      shell.classList.remove("is-scrolling");
+      index += 1;
+      setFocusPoint();
+      renderWindow();
+      updateGlowProfile();
+      lyricList.style.transition = "none";
+      lyricList.style.transform = `translate3d(0, calc(var(--center-y, 0px) + ${scrollDistance}), 0)`;
+      lyricList.offsetHeight;
+      shell.classList.add("is-playing");
+      startWordsAnimation();
+      startGlowDrive(lineAt(0));
+      requestAnimationFrame(() => {
+        lyricList.style.transition = `transform ${scrollMs}ms cubic-bezier(.2, .82, .17, 1)`;
+        lyricList.style.transform = "translate3d(0, var(--center-y, 0px), 0)";
+      });
+      pendingChange = setTimeout(() => {
+        lyricList.style.transition = "";
+        lyricList.style.transform = "";
+        shell.classList.remove("is-playing");
+        scheduleVeilTransition();
+      }, scrollMs);
+    }
+
+    function scheduleVeilTransition() {
+      clearTimeout(pendingTransition);
+      pendingTransition = setTimeout(
+        startVeilTransition,
+        getRevealDuration(lineAt(0)) + holdAfterRevealMs
+      );
+    }
+
+    function playLine() {
+      clearTimers();
+      setFocusPoint();
+      renderWindow();
+      updateGlowProfile();
+      resetGlowDrive();
+      lyricList.offsetHeight;
+      pendingReveal = setTimeout(() => {
+        restartAnimation();
+        startGlowDrive(lineAt(0));
+        scheduleVeilTransition();
+      }, 500);
+    }
+
+    window.addEventListener("resize", () => {
+      measureScrollDistance();
+      updateGlowProfile();
+      resetGlowDrive();
+    });
+
+    playLine();
+  </script>
+</body>
+</html>
